@@ -274,6 +274,34 @@ def teste_release_publicada():
     confere(erro is None, f"release publicada {achou['versao']} passa na conferência de assinatura ({erro})")
 
 
+
+def teste_instalador_powershell():
+    """instalar.ps1 de verdade: baixa a última release do GitHub, confere o hash e instala (perfil de mentira)."""
+    if g.buscar_ultima_versao() is None:
+        print("  info: sem release publicada; instalar.ps1 não testado")
+        return
+    base = Path(tempfile.mkdtemp())
+    local, roaming = base / "Local", base / "Roaming"
+    local.mkdir(); roaming.mkdir()
+    antes = dict(os.environ)
+    os.environ.update(LOCALAPPDATA=str(local), APPDATA=str(roaming))
+    os.environ.pop("GREENBEARD_DADOS", None)
+    ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+    try:
+        r = subprocess.run(ps + [str(RAIZ / "instalar.ps1")], capture_output=True, text=True, timeout=180)
+        print("  instalar.ps1:", r.stdout.strip().replace("\n", " | "), r.stderr.strip()[:300])
+        instalado = local / "Programs" / "Greenbeard" / "Greenbeard.exe"
+        confere(r.returncode == 0 and instalado.exists(), "instalar.ps1: baixa, confere e instala a última versão")
+        confere(esperar(g.outra_copia_aberta, 20), "instalar.ps1: o Greenbeard abre depois de instalar")
+        esperar(fechar_dica, 10)
+        subprocess.run(ps + [str(RAIZ / "desinstalar.ps1")], capture_output=True, timeout=60)
+        confere(esperar(lambda: not g.outra_copia_aberta(), 15) and not instalado.exists(),
+                "instalar.ps1 → desinstalar.ps1 deixa tudo limpo")
+    finally:
+        os.environ.clear()
+        os.environ.update(antes)
+
+
 teste_sistema()
 teste_mouse()
 teste_release_publicada()
@@ -288,6 +316,7 @@ if EXE:
     teste_app(exe, "exe")
     teste_fora_do_horario(exe, "exe")
     teste_ciclo_de_vida(EXE)
+    teste_instalador_powershell()
 
 print("\nRESULTADO:", "TUDO OK" if not falhas else f"{len(falhas)} FALHA(S): {falhas}")
 sys.exit(1 if falhas else 0)
