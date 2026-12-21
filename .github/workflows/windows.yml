@@ -1,0 +1,50 @@
+# Testa e monta o Greenbeard para Windows num Windows de verdade.
+name: windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  testar-e-montar:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        working-directory: .
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Ferramentas de montagem (com hash conferido)
+        run: python -m pip install --require-hashes --no-deps --disable-pip-version-check -r requirements-build.txt
+      - name: Ícones
+        run: python ferramentas/gerar_icones.py
+      - name: Testes da lógica
+        run: python testes/teste_logica.py
+      - name: Testes no Windows (código-fonte)
+        run: python testes/teste_windows.py
+      - name: Montar o Greenbeard.exe
+        run: python ferramentas/montar.py
+      - name: Testes no Windows (o .exe montado)
+        run: python testes/teste_windows.py --exe dist/Greenbeard.exe
+      - name: SHA-256 do .exe
+        if: always()
+        run: if (Test-Path dist/Greenbeard.exe) { (Get-FileHash dist/Greenbeard.exe -Algorithm SHA256).Hash }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: greenbeard-windows
+          path: |
+            dist/Greenbeard.exe
+            testes/saida/
+          if-no-files-found: warn
+          retention-days: 30

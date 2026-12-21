@@ -1,0 +1,6 @@
+icones/
+dist/
+build/
+testes/saida/
+ferramentas/versao_exe.txt
+__pycache__/
