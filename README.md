@@ -43,6 +43,7 @@ irm https://raw.githubusercontent.com/jotapefernandes/greenbeard-windows/main/de
 - Só fala com a internet para procurar atualizações no GitHub (só HTTPS, inclusive nos redirecionamentos,
   com limite de tamanho).
 - Toda atualização tem a assinatura conferida antes de ser instalada (Ed25519, a mesma chave das versões do Mac).
+- O `instalar.ps1` também confere essa assinatura antes de rodar o `.exe` baixado: um `.exe` trocado na release é recusado.
   O manifesto assinado diz o nome do projeto, o número da versão e o SHA-256 do `.exe`. Pacote de outro projeto,
   versão mais velha, número trocado ou `.exe` diferente são recusados.
 - O `.exe` é montado e testado no GitHub Actions num Windows de verdade, com as ferramentas de montagem
@@ -98,7 +99,8 @@ irm https://raw.githubusercontent.com/jotapefernandes/greenbeard-windows/main/de
 ```
 
 **Security** — single file, no admin, no service. Updates are only installed after their Ed25519 signature is
-verified (same key as the Mac releases). Built and tested on real Windows in GitHub Actions with hash-pinned build
+verified (same key as the Mac releases), and `instalar.ps1` checks the same signature before running the
+downloaded `.exe`. Built and tested on real Windows in GitHub Actions with hash-pinned build
 tools. Not code-signed with a Microsoft certificate yet.
 
 **License** — [MIT](LICENSE).

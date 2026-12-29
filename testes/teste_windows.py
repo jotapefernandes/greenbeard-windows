@@ -2,6 +2,7 @@
 
 Uso:  python testes/teste_windows.py                  testa o código-fonte
       python testes/teste_windows.py --exe CAMINHO    testa também o Greenbeard.exe montado
+      python testes/teste_windows.py --release-publicada   só a release do GitHub e o instalar.ps1 (job separado)
 
 Mexe no mouse de verdade por alguns segundos. Salva capturas de tela em testes/saida/.
 """
@@ -266,6 +267,29 @@ def teste_ciclo_de_vida(exe_montado):
 
 
 
+def teste_assinatura_powershell():
+    """A conferência Ed25519 em PowerShell puro do instalar.ps1, com os mesmos vetores do app (chave oficial),
+    no PowerShell 5.1 (o que vem no Windows) e no 7."""
+    v = RAIZ / "testes" / "vetores"
+    script = (f"$env:GREENBEARD_SO_FUNCOES='1'; $env:GREENBEARD_DEPURAR='1'; . '{RAIZ / 'instalar.ps1'}'; $v='{v}'; "
+              "function T($m,$s){ ConfereSshsig ([IO.File]::ReadAllBytes(\"$v\\$m\")) ([IO.File]::ReadAllText(\"$v\\$s\")) }; "
+              "$t0=Get-Date; "
+              "'certo=' + (T 'manifesto.txt' 'manifesto.txt.sig'); "
+              "'alterado=' + (T 'alterado.txt' 'alterado.txt.sig'); "
+              "'outra=' + (T 'outra_chave.txt' 'outra_chave.txt.sig'); "
+              "'trocado=' + (T 'alterado.txt' 'manifesto.txt.sig'); "
+              "'lixo=' + (ConfereSshsig ([byte[]](1,2,3)) 'lixo'); "
+              "'segundos=' + [int]((Get-Date)-$t0).TotalSeconds")
+    for ps in ("powershell", "pwsh"):
+        r = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+                           capture_output=True, text=True, timeout=300)
+        saida = dict(l.split("=", 1) for l in r.stdout.split() if "=" in l)
+        print(f"  info: {ps}: {saida} {r.stderr.strip()[:300]}")
+        confere(saida.get("certo") == "True", f"instalar.ps1 ({ps}): aceita a assinatura verdadeira")
+        confere(all(saida.get(k) == "False" for k in ("alterado", "outra", "trocado", "lixo")),
+                f"instalar.ps1 ({ps}): recusa manifesto alterado, outra chave e lixo")
+
+
 def teste_release_publicada():
     """A última release no GitHub passa pela mesma conferência que o app faz antes de atualizar."""
     achou = g.buscar_ultima_versao()
@@ -307,9 +331,17 @@ def teste_instalador_powershell():
         os.environ.update(antes)
 
 
+if "--release-publicada" in sys.argv:
+    # job separado no CI, sem nenhum arquivo enviado: aqui roda o .exe baixado da release publicada, que NÃO
+    # pode dividir a máquina com o .exe que vai ser assinado (um .exe trocado na release poderia mexer nele)
+    teste_release_publicada()
+    teste_instalador_powershell()
+    print("\nRESULTADO:", "TUDO OK" if not falhas else f"{len(falhas)} FALHA(S): {falhas}")
+    sys.exit(1 if falhas else 0)
+
 teste_sistema()
 teste_mouse()
-teste_release_publicada()
+teste_assinatura_powershell()
 fonte = [sys.executable, str(RAIZ / "greenbeard_win.py")]
 teste_app(fonte, "fonte")
 teste_fora_do_horario(fonte, "fonte")
@@ -321,7 +353,6 @@ if EXE:
     teste_app(exe, "exe")
     teste_fora_do_horario(exe, "exe")
     teste_ciclo_de_vida(EXE)
-    teste_instalador_powershell()
 
 print("\nRESULTADO:", "TUDO OK" if not falhas else f"{len(falhas)} FALHA(S): {falhas}")
 sys.exit(1 if falhas else 0)

@@ -34,6 +34,10 @@ def main():
                     str(RAIZ / "greenbeard_win.py")], check=True)
     exe = RAIZ / "dist" / "Greenbeard.exe"
     print(f"montado: {exe} ({exe.stat().st_size / 1e6:.1f} MB), versão {versao}")
+    # o hash logo depois de montar, antes de qualquer teste rodar: publicar_windows.sh exige que o .exe
+    # publicado tenha exatamente este hash (nada que rode depois no CI consegue trocar o .exe sem ser notado)
+    import hashlib
+    print(f"SHA256-MONTADO: {hashlib.sha256(exe.read_bytes()).hexdigest()}")
     return 0
 
 
