@@ -127,6 +127,11 @@ def teste_app(comando, nome):
     confere(r.get("movimentos", 0) >= 1, f"{nome}: mexeu o mouse sozinho ({r.get('movimentos')} movimentos)")
     confere(r.get("manter_acordado") is True, f"{nome}: não deixa o PC dormir enquanto ativo")
     confere(r.get("halo_clique_passa"), f"{nome}: círculo deixa o clique passar")
+    confere(r.get("busca_versao") is not None,
+            f"{nome}: procura atualização no GitHub por dentro do app (achou {r.get('busca_versao')})")
+    confere(r.get("tema_trocado", 0) >= 1, f"{nome}: troca o ícone quando o tema claro/escuro muda")
+    confere(r.get("salvou_ao_desligar"), f"{nome}: salva as estatísticas quando o Windows vai desligar")
+    confere(r.get("balao"), f"{nome}: mostra o aviso de versão nova saindo do ícone")
     mem, cpu = r.get("memoria_mb", 999), r.get("cpu_s", 999)
     confere(mem < 80, f"{nome}: memória baixa ({mem} MB)")
     confere(cpu < 4, f"{nome}: CPU baixa ({cpu}s de CPU em ~14s, contando a abertura)")

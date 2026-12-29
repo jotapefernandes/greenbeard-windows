@@ -13,7 +13,7 @@ Só usa a biblioteca padrão do Python (ctypes + tkinter). Testado por testes/te
 e testes/teste_windows.py (Windows de verdade, no GitHub Actions).
 """
 
-VERSAO = "1.2"
+VERSAO = "1.3"
 NOME = "Greenbeard"
 
 import json
@@ -57,7 +57,7 @@ TEMPOS = [5, 15, 30, 60, 120, 300]
 PADRAO = {"ligado": True, "inatividade": 5, "manter_acordado": True, "halo": True, "intensidade": "normal",
           "horario": "sempre", "pausado_ate": 0, "poupar_bateria": True, "cor_halo": "verde", "tamanho_halo": 56,
           "desligar_em": 0, "apps_excluidos": [], "idioma": "auto", "dica_mostrada": False,
-          "icone_promovido": False}
+          "icone_promovido": False, "versao_avisada": ""}
 LIMITES = {"inatividade": (1, 3600), "tamanho_halo": (16, 400)}
 INTENSIDADES = {  # (nome, alcance em px, duração do movimento em s, pausa entre movimentos em s)
     "minima": ("Mínima", 4, (0.25, 0.35), (20, 40)),
@@ -115,6 +115,7 @@ EN = {
     # atualizações e instalação
     "O {nome} está atualizado": "{nome} is up to date", "Você está na versão mais nova ({v}).": "You're on the latest version ({v}).",
     "Nova versão do {nome}: {v}": "New {nome} version: {v}",
+    "Clique aqui para atualizar.": "Click here to update.",
     "Você tem a {atual}. Atualizar agora? O {nome} fecha e abre de novo sozinho.":
         "You have {atual}. Update now? {nome} will close and reopen by itself.",
     "Não consegui procurar atualizações": "Couldn't check for updates",
@@ -209,18 +210,25 @@ def carregar_config():
         return dict(PADRAO)
 
 
+_TRAVA_ARQUIVOS = threading.Lock()
+
+
 def gravar_json(caminho, dados):
+    """Grava inteiro ou não grava (arquivo temporário + troca). Com trava: o robô e a interface podem salvar
+    ao mesmo tempo (ex.: "desligar sozinho" no robô e um clique no painel) sem um estragar o arquivo do outro."""
     try:
-        caminho.parent.mkdir(parents=True, exist_ok=True)
-        tmp = caminho.with_suffix(".tmp")
-        tmp.write_text(json.dumps(dados, indent=1, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, caminho)
-    except OSError as e:
+        texto = json.dumps(dados, indent=1, ensure_ascii=False)
+        with _TRAVA_ARQUIVOS:
+            caminho.parent.mkdir(parents=True, exist_ok=True)
+            tmp = caminho.with_name(f"{caminho.name}.{os.getpid()}.tmp")
+            tmp.write_text(texto, encoding="utf-8")
+            os.replace(tmp, caminho)
+    except (OSError, TypeError, ValueError) as e:
         log(f"não salvou {caminho.name}: {e!r}")
 
 
 def salvar_config(cfg):
-    gravar_json(ARQUIVO_CONFIG, cfg)
+    gravar_json(ARQUIVO_CONFIG, dict(cfg))  # cópia: a outra thread pode mexer no dicionário enquanto grava
 
 
 class Estatisticas:
@@ -341,10 +349,14 @@ def caminho(x, y, nx, ny, passos, aleatorio=random):
 
 # ───────────────────────── atualizações (conferência testável em qualquer sistema) ─────────────────────────
 def versao_numeros(v):
+    """'1.2' e '1.2.0' são a mesma versão (zeros no fim não contam)."""
     try:
-        return tuple(int(x) for x in str(v).split("."))
+        n = [int(x) for x in str(v).split(".")]
     except ValueError:
         return (0,)
+    while len(n) > 1 and n[-1] == 0:
+        n.pop()
+    return tuple(n)
 
 
 def ler_release(dados):
@@ -498,6 +510,8 @@ if WINDOWS:
     user32.GetForegroundWindow.restype = W.HWND
     user32.GetWindowThreadProcessId.argtypes = [W.HWND, ctypes.POINTER(W.DWORD)]
     user32.PostMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
+    user32.SendMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
+    user32.SendMessageW.restype = LRESULT
     user32.FindWindowW.argtypes = [W.LPCWSTR, W.LPCWSTR]
     user32.FindWindowW.restype = W.HWND
     user32.RegisterWindowMessageW.argtypes = [W.LPCWSTR]
@@ -531,6 +545,8 @@ if WINDOWS:
 
     WM_DESTROY, WM_CLOSE, WM_USER = 0x0002, 0x0010, 0x0400
     WM_LBUTTONUP, WM_RBUTTONUP = 0x0202, 0x0205
+    WM_QUERYENDSESSION, WM_ENDSESSION, WM_SETTINGCHANGE = 0x0011, 0x0016, 0x001A
+    NIN_BALLOONUSERCLICK = 0x0405
     WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE = 0x0218, 0x8013
     WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK = 0x02B1, 7, 8
     WM_BANDEJA = WM_USER + 20
@@ -928,6 +944,25 @@ if WINDOWS:
             nid.uID = 1
             shell32.Shell_NotifyIconW(2, ctypes.byref(nid))
 
+        def trocar_tema(self):
+            self.resultado["tema_trocado"] = self.resultado.get("tema_trocado", 0) + 1
+            self.carregar_icones()
+            self.estado_icone = None  # o próximo tique redesenha com o ícone do tema novo
+            if self.painel is not None:
+                self.reconstruir_painel()
+
+        def avisar_balao(self, titulo, texto):
+            """Aviso do Windows saindo do ícone (some sozinho; clicar nele abre a atualização)."""
+            nid = NOTIFYICONDATAW()
+            nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+            nid.hWnd = self.hwnd
+            nid.uID = 1
+            nid.uFlags = 0x10  # NIF_INFO
+            nid.szInfoTitle = titulo[:63]
+            nid.szInfo = texto[:255]
+            nid.dwInfoFlags = 0x1  # NIIF_INFO
+            return bool(shell32.Shell_NotifyIconW(1, ctypes.byref(nid)))
+
         def recolocar_icone(self):
             self.estado_icone = None
             self.mostrar_icone(adicionar=True)
@@ -952,7 +987,18 @@ if WINDOWS:
                         self.fila.put(self.alternar_painel)
                     elif lparam == WM_RBUTTONUP:
                         self.fila.put(self.mostrar_menu)
+                    elif lparam == NIN_BALLOONUSERCLICK:  # clicou no aviso de versão nova
+                        self.fila.put(lambda: self.procurar_atualizacoes(True))
                     return 0
+                if msg == WM_QUERYENDSESSION:
+                    return 1  # pode desligar
+                if msg == WM_ENDSESSION:
+                    if wparam:  # o Windows vai desligar/reiniciar: salva agora (o tique dos 30s não chega a rodar)
+                        self.estat.salvar()
+                    return 0
+                if msg == WM_SETTINGCHANGE and lparam:
+                    if ctypes.wstring_at(lparam) == "ImmersiveColorSet":  # tema claro/escuro mudou
+                        self.fila.put(self.trocar_tema)
                 if msg == self.msg_barra_recriada:  # o Explorer reiniciou: põe o ícone de volta
                     self.fila.put(self.recolocar_icone)
                     return 0
@@ -1399,6 +1445,11 @@ if WINDOWS:
             nova = versao_numeros(achou["versao"]) > versao_numeros(VERSAO)
             self.versao_nova = achou if nova else None
             if not avisar:
+                if nova and self.cfg["versao_avisada"] != achou["versao"]:
+                    self.cfg["versao_avisada"] = achou["versao"]
+                    salvar_config(self.cfg)
+                    self.avisar_balao(tr("Nova versão do {nome}: {v}", nome=NOME, v=achou["versao"]),
+                                      tr("Clique aqui para atualizar."))
                 return
             if not nova:
                 caixa(tr("Você está na versão mais nova ({v}).", v=VERSAO), tr("O {nome} está atualizado", nome=NOME))
@@ -1472,6 +1523,7 @@ if WINDOWS:
                 # clique de verdade no ícone (pelo mesmo caminho do Windows): fecha e reabre o painel
                 for ms in (2500, 3500):
                     self.root.after(ms, lambda: user32.PostMessageW(self.hwnd, WM_BANDEJA, 0, WM_LBUTTONUP))
+                self.root.after(4500, self.autoteste_avisos)
                 self.root.after(int(self.autoteste * 1000), self.terminar_autoteste)
             self.root.mainloop()
 
@@ -1488,6 +1540,15 @@ if WINDOWS:
                 self.resultado["icone_promovido"] = True
                 log("ícone posto na barra de tarefas")
 
+        def autoteste_avisos(self):
+            """Os avisos do Windows pelo mesmo caminho de verdade: tema mudou, PC vai desligar, versão nova."""
+            texto = ctypes.create_unicode_buffer("ImmersiveColorSet")
+            user32.SendMessageW(self.hwnd, WM_SETTINGCHANGE, 0, ctypes.addressof(texto))
+            self.estat.somar(segundos=0.001)
+            user32.SendMessageW(self.hwnd, WM_ENDSESSION, 1, 0)
+            self.resultado["salvou_ao_desligar"] = ARQUIVO_ESTATISTICAS.exists()
+            self.resultado["balao"] = self.avisar_balao("Greenbeard", "teste")
+
         def terminar_autoteste(self):
             r = self.resultado
             r["painel_abriu"] = self.painel is not None and self.painel.winfo_ismapped()
@@ -1495,6 +1556,8 @@ if WINDOWS:
             r["estado"] = self.texto_estado()
             r["manter_acordado"] = self.acordado
             r["memoria_mb"], r["cpu_s"] = uso_do_processo()
+            achou = buscar_ultima_versao()
+            r["busca_versao"] = achou["versao"] if achou else None
             r["halo_clique_passa"] = bool(user32.GetWindowLongPtrW(self.halo_hwnd, -20) & 0x20)
             gravar_json(PASTA_LOCAL / "autoteste.json", r)
             self.sair()

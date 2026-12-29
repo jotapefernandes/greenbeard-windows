@@ -131,6 +131,30 @@ def teste_assinatura():
     confere(g.conferir_pacote("9.9", exe, manifesto, "lixo") == "assinatura inválida", "assinatura ilegível é recusada")
 
 
+def teste_versoes_e_gravacao():
+    confere(g.versao_numeros("1.2.0") == g.versao_numeros("1.2") and g.versao_numeros("1.10") > g.versao_numeros("1.9"),
+            "1.2 é igual a 1.2.0 e 1.10 é maior que 1.9")
+    import json
+    import threading
+    alvo = g.PASTA_DADOS / "corrida.json"
+    erros = []
+
+    def gravar(n):
+        try:
+            for i in range(60):
+                g.gravar_json(alvo, {"quem": n, "i": i, "lixo": "x" * 2000})
+        except Exception as e:
+            erros.append(e)
+    ts = [threading.Thread(target=gravar, args=(n,)) for n in range(4)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    ok = not erros and json.loads(alvo.read_text(encoding="utf-8"))["i"] == 59
+    sobras = list(g.PASTA_DADOS.glob("corrida.json.*.tmp"))
+    confere(ok and not sobras, "gravação ao mesmo tempo por várias threads não estraga o arquivo")
+
+
 def teste_downloads():
     try:
         g.baixar("http://example.com", 10)
@@ -160,7 +184,7 @@ def teste_traducoes():
 
 
 for t in (teste_config, teste_estatisticas, teste_horario, teste_movimento, teste_release, teste_assinatura,
-          teste_downloads, teste_traducoes):
+          teste_versoes_e_gravacao, teste_downloads, teste_traducoes):
     try:
         t()
     except Exception as e:

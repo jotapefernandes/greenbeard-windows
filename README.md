@@ -62,6 +62,7 @@ python ferramentas/montar.py         # monta dist/Greenbeard.exe (precisa de req
 
 | Versão | O que mudou |
 |---|---|
+| 1.3 | Aviso quando sai versão nova; ícone acompanha o tema claro/escuro; estatísticas salvas ao desligar o PC; config não se estraga com duas gravações ao mesmo tempo; 1.2 = 1.2.0 |
 | 1.2 | Desinstalar apaga também o registro (log); testes: uma cópia só depois de atualizar e conferência da release publicada no GitHub |
 | 1.1 | Atualizar não fecha mais o app; versão velha apagada depois da troca; ícone vai para a barra do Windows 11; "1 move" e hora em 12h no inglês; instalador e desinstalador pelo PowerShell; testes do ciclo instalar → atualizar → desinstalar |
 | 1.0 | Primeira versão para Windows |
