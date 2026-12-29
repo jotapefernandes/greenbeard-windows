@@ -58,6 +58,10 @@ python testes/teste_windows.py       # no Windows: mouse de verdade, bandeja, pa
 python ferramentas/montar.py         # monta dist/Greenbeard.exe (precisa de requirements-build.txt)
 ```
 
+## Licença
+
+[MIT](LICENSE): pode usar, copiar, modificar e distribuir à vontade, inclusive comercialmente, desde que mantenha o aviso de copyright. Sem garantia. O `.exe` inclui o Python (licença PSF) e o Tcl/Tk (licença BSD).
+
 ## Versões
 
 | Versão | O que mudou |
@@ -96,3 +100,5 @@ irm https://raw.githubusercontent.com/jotapefernandes/greenbeard-windows/main/de
 **Security** — single file, no admin, no service. Updates are only installed after their Ed25519 signature is
 verified (same key as the Mac releases). Built and tested on real Windows in GitHub Actions with hash-pinned build
 tools. Not code-signed with a Microsoft certificate yet.
+
+**License** — [MIT](LICENSE).
